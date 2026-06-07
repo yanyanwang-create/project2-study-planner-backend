@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
+from fastapi.middleware.cors import CORSMiddleware
 
 import models
 import schemas
@@ -9,7 +10,13 @@ models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Study Planner API")
 
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 def get_db():
     db = SessionLocal()
     try:
@@ -47,10 +54,28 @@ def create_subject(subject: schemas.SubjectCreate,
 def get_sessions(db: Session = Depends(get_db)):
     return db.query(models.StudySession).all()
 
+@app.get("/sessions/{session_id}")
+def get_session(
+    session_id: int,
+    db: Session = Depends(get_db)
+):
+    session = db.query(models.StudySession).filter(
+        models.StudySession.id == session_id
+    ).first()
+
+    if session is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session not found"
+        )
+
+    return session
 
 @app.post("/sessions")
-def create_session(session: schemas.StudySessionCreate,
-                   db: Session = Depends(get_db)):
+def create_session(
+    session: schemas.StudySessionCreate,
+    db: Session = Depends(get_db)
+):
 
     db_session = models.StudySession(
         duration=session.duration,
@@ -63,3 +88,39 @@ def create_session(session: schemas.StudySessionCreate,
     db.refresh(db_session)
 
     return db_session
+
+@app.put("/sessions/{session_id}")
+def update_session(
+    session_id: int,
+    updated_session: schemas.StudySessionCreate,
+    db: Session = Depends(get_db)
+):
+    session = db.query(models.StudySession).filter(
+        models.StudySession.id == session_id
+    ).first()
+
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session.duration = updated_session.duration
+    session.notes = updated_session.notes
+    session.subject_id = updated_session.subject_id
+
+    db.commit()
+    db.refresh(session)
+
+    return session
+@app.delete("/sessions/{session_id}")
+def delete_session(
+    session_id: int,
+    db: Session = Depends(get_db)
+):
+    session = db.query(models.StudySession).filter(
+        models.StudySession.id == session_id
+    ).first()
+
+    if session:
+        db.delete(session)
+        db.commit()
+
+    return {"message": "Session deleted"}
