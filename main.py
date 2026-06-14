@@ -124,3 +124,25 @@ def delete_session(
         db.commit()
 
     return {"message": "Session deleted"}
+
+from pydantic import BaseModel
+
+class AIRequest(BaseModel):
+    message: str
+
+@app.post("/ai/chat")
+def ai_chat(request: AIRequest):
+    return {
+        "response": f"You said: {request.message}"
+    }
+
+@app.post("/ai/recommend")
+def ai_recommend(request: AIRequest, db: Session = Depends(get_db)):
+    subjects = db.query(models.Subject).all()
+    subject_names = [s.name for s in subjects]
+
+    return {
+        "response": "Here are study recommendations based on your subjects.",
+        "message": request.message,
+        "subjects": subject_names
+    }
